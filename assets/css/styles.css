@@ -1,6 +1,14 @@
 body { font-family: 'Inter', sans-serif; }
 .font-mono { font-family: 'JetBrains Mono', monospace; }
 
+.grabmaps-wordmark {
+    width: 10rem;
+    aspect-ratio: 386 / 130;
+    background: linear-gradient(90deg, #00b14f 46.9%, #fff 46.9%);
+    -webkit-mask: url("../src/grabmapslogo.png") center / contain no-repeat;
+    mask: url("../src/grabmapslogo.png") center / contain no-repeat;
+}
+
 /* Custom Scrollbars */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
