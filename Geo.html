@@ -68,10 +68,10 @@
                     <span>Polygon Converter</span>
                 </button>
 
-                <button onclick="switchNavTab('geofence')" id="nav-item-geofence" 
+                <button onclick="switchNavTab('ways')" id="nav-item-ways" 
                         class="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition text-slate-400 hover:text-white hover:bg-slate-800/60">
-                    <i class="fa-solid fa-draw-polygon w-4 text-center"></i>
-                    <span>Geofence Drawing</span>
+                    <i class="fa-solid fa-route w-4 text-center"></i>
+                    <span>OSM Way IDs</span>
                 </button>
 
                 <button onclick="switchNavTab('docs')" id="nav-item-docs" 
@@ -158,13 +158,13 @@
                     <span class="text-xs font-bold text-indigo-400 flex items-center gap-1">Launch Tool <i class="fa-solid fa-arrow-right"></i></span>
                 </div>
 
-                <div onclick="switchNavTab('geofence')" class="glass-card-dark p-6 rounded-2xl border border-slate-800 hover:border-cyan-400 transition cursor-pointer group shadow-xl">
+                <div onclick="switchNavTab('ways')" class="glass-card-dark p-6 rounded-2xl border border-slate-800 hover:border-cyan-400 transition cursor-pointer group shadow-xl">
                     <div class="w-12 h-12 rounded-xl bg-cyan-500/15 text-cyan-400 flex items-center justify-center text-xl mb-4 group-hover:scale-110 transition">
-                        <i class="fa-solid fa-draw-polygon"></i>
+                        <i class="fa-solid fa-route"></i>
                     </div>
-                    <h3 class="font-bold text-base text-white mb-2">Geofence Drawing</h3>
+                    <h3 class="font-bold text-base text-white mb-2">OSM Way IDs</h3>
                     <p class="text-xs text-slate-400 leading-relaxed mb-4">
-                        Draw and style points, circles, rectangles, lines, and polygons on a map or uploaded image.
+                        Choose a pickup and drop-off, preview a driving route, and list the OpenStreetMap way IDs along it.
                     </p>
                     <span class="text-xs font-bold text-cyan-400 flex items-center gap-1">Launch Tool <i class="fa-solid fa-arrow-right"></i></span>
                 </div>
@@ -351,7 +351,7 @@
                         <option value="dark">Background: Carto Dark</option>
                         <option value="satellite">Background: Satellite</option>
                         <option value="light">Background: Carto Light</option>
-                        <option value="street">Background: OpenStreetMap</option>
+                        <option value="street">Background: Street (OpenStreetMap)</option>
                     </select>
                 </div>
                 <div id="search-map" class="w-full h-full"></div>
@@ -422,7 +422,7 @@
                         <option value="dark">Background: Carto Dark</option>
                         <option value="satellite">Background: Satellite</option>
                         <option value="light">Background: Carto Light</option>
-                        <option value="street">Background: OpenStreetMap</option>
+                        <option value="street">Background: Street (OpenStreetMap)</option>
                     </select>
                 </div>
                 <div id="gen-map" class="w-full h-full"></div>
@@ -509,154 +509,81 @@
                         <option value="dark">Background: Carto Dark</option>
                         <option value="satellite">Background: Satellite</option>
                         <option value="light">Background: Carto Light</option>
-                        <option value="street">Background: OpenStreetMap</option>
+                        <option value="street">Background: Street (OpenStreetMap)</option>
                     </select>
                 </div>
                 <div id="poly-map" class="w-full h-full"></div>
             </div>
         </section>
 
-        <!-- ================= SECTION 5: GEOFENCE DRAWING ================= -->
-        <section id="view-geofence" class="hidden flex-1 flex flex-col lg:flex-row h-full overflow-hidden">
-            <div class="w-full lg:w-96 p-5 bg-slate-900 border-r border-slate-800 overflow-y-auto space-y-4 shrink-0">
+        <!-- ================= SECTION 5: OSM WAY ID ROUTE TOOL ================= -->
+        <section id="view-ways" class="hidden flex-1 flex flex-col lg:flex-row h-full overflow-y-auto lg:overflow-hidden">
+            <div class="w-full lg:w-96 p-5 bg-slate-900 border-r border-slate-800 overflow-y-auto space-y-5 shrink-0">
                 <div>
                     <h3 class="font-black text-base text-white flex items-center gap-2">
-                        <i class="fa-solid fa-draw-polygon text-cyan-400"></i> Geofence Drawing
+                        <i class="fa-solid fa-route text-cyan-400"></i> OSM Way ID Route Tool
                     </h3>
-                    <p class="text-xs text-slate-400 mt-1">Draw and style geofences on a map or uploaded image.</p>
+                    <p class="text-xs text-slate-400 mt-1">Choose pickup and drop-off locations to get a driving route and its OpenStreetMap way IDs.</p>
                 </div>
 
-                <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
-                    <h4 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Find a location</h4>
-                    <label for="fence-poi-id" class="block text-[11px] font-semibold text-slate-300">POI ID (manual lookup)</label>
-                    <input id="fence-poi-id" type="text" placeholder="Enter your POI identifier" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400" />
-                    <div class="grid grid-cols-2 gap-2">
-                        <div>
-                            <label for="fence-lat" class="block text-[11px] font-semibold text-slate-300 mb-1">Latitude</label>
-                            <input id="fence-lat" type="number" step="any" placeholder="12.5657" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-cyan-400" />
+                <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-4">
+                    <div class="space-y-2">
+                        <label class="text-xs font-bold text-slate-300 uppercase tracking-wider block">Pickup coordinates</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <input id="ways-pickup-lat" type="number" step="any" aria-label="Pickup latitude" placeholder="Latitude" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-cyan-400" />
+                            <input id="ways-pickup-lng" type="number" step="any" aria-label="Pickup longitude" placeholder="Longitude" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-cyan-400" />
                         </div>
-                        <div>
-                            <label for="fence-lng" class="block text-[11px] font-semibold text-slate-300 mb-1">Longitude</label>
-                            <input id="fence-lng" type="number" step="any" placeholder="104.9910" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-cyan-400" />
+                        <button type="button" id="ways-pickup-map-btn" onclick="selectWaysPickMode('pickup')" aria-pressed="false" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-lg py-2 text-[11px] font-bold transition">
+                            <i class="fa-solid fa-location-dot mr-1"></i> Set pickup by clicking the map
+                        </button>
+                    </div>
+                    <div class="space-y-2">
+                        <label class="text-xs font-bold text-slate-300 uppercase tracking-wider block">Drop-off coordinates</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <input id="ways-dropoff-lat" type="number" step="any" aria-label="Drop-off latitude" placeholder="Latitude" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-cyan-400" />
+                            <input id="ways-dropoff-lng" type="number" step="any" aria-label="Drop-off longitude" placeholder="Longitude" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-cyan-400" />
                         </div>
+                        <button type="button" id="ways-dropoff-map-btn" onclick="selectWaysPickMode('dropoff')" aria-pressed="false" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-lg py-2 text-[11px] font-bold transition">
+                            <i class="fa-solid fa-flag-checkered mr-1"></i> Set drop-off by clicking the map
+                        </button>
                     </div>
-                    <button type="button" onclick="locateFencePOI()" class="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-2 rounded-lg text-xs transition">
-                        <i class="fa-solid fa-location-crosshairs mr-1"></i> Locate POI / Coordinates
+                    <button type="button" onclick="findWaysRoutes()" class="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-2.5 rounded-xl text-xs transition shadow-lg flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-route"></i> Find Route & Generate Way IDs
                     </button>
-                    <button type="button" onclick="addFencePOIPoint()" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold py-2 rounded-lg text-[11px] transition">
-                        <i class="fa-solid fa-plus mr-1"></i> Add POI as a point fence
-                    </button>
-                    <p class="text-[10px] text-slate-500">POI IDs are labels; enter coordinates from your POI source to locate them. This app has no POI lookup service.</p>
+                    <p class="text-[10px] text-slate-500">Coordinates are latitude/longitude. Route geometry comes from OSRM; OSM way IDs are matched from Valhalla route data.</p>
+                </div>
+
+                <p id="ways-status" role="status" aria-live="polite" class="text-[11px] text-slate-400"></p>
+
+                <div id="ways-routes-card" class="hidden bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
+                    <h4 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Available routes</h4>
+                    <div id="ways-route-options" class="space-y-2"></div>
                 </div>
 
                 <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
-                    <h4 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Drawing surface</h4>
-                    <div class="grid grid-cols-2 gap-2">
-                        <button type="button" onclick="setFenceSurface('map')" id="fence-map-mode-btn" aria-pressed="true" class="bg-cyan-600 text-white border border-cyan-500 font-bold py-2 rounded-lg text-[11px] transition">Map</button>
-                        <button type="button" onclick="setFenceSurface('image')" id="fence-image-mode-btn" aria-pressed="false" class="bg-slate-800 text-slate-300 border border-slate-700 font-bold py-2 rounded-lg text-[11px] transition">Image</button>
+                    <div class="flex items-center justify-between text-xs">
+                        <h4 class="font-bold text-slate-300 uppercase tracking-wider">OSM Way ID segments</h4>
+                        <span id="ways-count" class="font-mono font-bold text-cyan-400">0</span>
                     </div>
-                    <label for="fence-image-file" class="block text-[11px] font-semibold text-slate-300">Background image</label>
-                    <input type="file" id="fence-image-file" accept="image/*" onchange="handleFenceImageUpload(event)" class="block w-full text-[11px] text-slate-400 file:mr-2 file:rounded-lg file:border-0 file:bg-slate-800 file:px-3 file:py-2 file:text-[11px] file:font-bold file:text-white hover:file:bg-slate-700" />
-                    <p id="fence-image-name" class="text-[10px] text-slate-500">Upload an image to draw using image pixel coordinates.</p>
-                </div>
-
-                <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
-                    <h4 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Draw a shape</h4>
-                    <p class="text-[10px] text-slate-500">Straight, horizontal, and vertical lines use two clicks. Polyline and polygon use as many vertices as you need.</p>
-                    <div class="grid grid-cols-2 gap-2">
-                        <button type="button" onclick="startFenceDrawing('marker')" class="fence-draw-btn bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-lg py-2 text-[11px] font-bold"><i class="fa-solid fa-location-dot mr-1"></i> Point</button>
-                        <button type="button" onclick="startFenceDrawing('circle')" class="fence-draw-btn bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-lg py-2 text-[11px] font-bold"><i class="fa-regular fa-circle mr-1"></i> Circle</button>
-                        <button type="button" onclick="startFenceDrawing('rectangle')" class="fence-draw-btn bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-lg py-2 text-[11px] font-bold"><i class="fa-regular fa-square mr-1"></i> Rectangle</button>
-                        <button type="button" onclick="startFenceDrawing('square')" class="fence-draw-btn bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-lg py-2 text-[11px] font-bold"><i class="fa-solid fa-vector-square mr-1"></i> Square</button>
-                        <button type="button" onclick="startFenceDrawing('ellipse')" class="fence-draw-btn bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-lg py-2 text-[11px] font-bold"><i class="fa-regular fa-circle mr-1"></i> Ellipse</button>
-                        <button type="button" onclick="startFenceDrawing('triangle')" class="fence-draw-btn bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-lg py-2 text-[11px] font-bold"><i class="fa-solid fa-play mr-1"></i> Triangle</button>
-                        <button type="button" onclick="startFenceDrawing('regular-polygon')" class="fence-draw-btn bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-lg py-2 text-[11px] font-bold"><i class="fa-solid fa-hexagon mr-1"></i> Regular polygon</button>
-                        <button type="button" onclick="startFenceDrawing('segment')" class="fence-draw-btn bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-lg py-2 text-[11px] font-bold"><i class="fa-solid fa-minus mr-1"></i> Line segment</button>
-                        <button type="button" onclick="startFenceDrawing('horizontal-line')" class="fence-draw-btn bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-lg py-2 text-[11px] font-bold"><i class="fa-solid fa-left-right mr-1"></i> Horizontal</button>
-                        <button type="button" onclick="startFenceDrawing('vertical-line')" class="fence-draw-btn bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-lg py-2 text-[11px] font-bold"><i class="fa-solid fa-up-down mr-1"></i> Vertical</button>
-                        <button type="button" onclick="startFenceDrawing('polyline')" class="fence-draw-btn bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-lg py-2 text-[11px] font-bold"><i class="fa-solid fa-bezier-curve mr-1"></i> Polyline</button>
-                        <button type="button" onclick="startFenceDrawing('freehand-line')" class="fence-draw-btn col-span-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-lg py-2 text-[11px] font-bold"><i class="fa-solid fa-pencil mr-1"></i> Freehand line (drag)</button>
-                        <button type="button" onclick="startFenceDrawing('polygon')" class="fence-draw-btn col-span-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-lg py-2 text-[11px] font-bold"><i class="fa-solid fa-draw-polygon mr-1"></i> Polygon</button>
-                    </div>
-                    <p id="fence-draw-help" role="status" aria-live="polite" class="text-[10px] text-slate-400">Choose a shape, then click on the active surface. Finish lines and polygons with the button below.</p>
+                    <div id="ways-results" class="space-y-2 max-h-80 overflow-y-auto text-xs"></div>
                     <div class="grid grid-cols-3 gap-2">
-                        <button type="button" onclick="finishFenceDrawing()" id="fence-finish-btn" disabled class="bg-cyan-700 disabled:opacity-40 text-white rounded-lg py-2 text-[10px] font-bold">Finish</button>
-                        <button type="button" onclick="undoFenceVertex()" id="fence-undo-btn" disabled class="bg-slate-800 disabled:opacity-40 border border-slate-700 text-white rounded-lg py-2 text-[10px] font-bold">Undo point</button>
-                        <button type="button" onclick="cancelFenceDrawing()" class="bg-slate-800 border border-slate-700 text-white rounded-lg py-2 text-[10px] font-bold">Cancel</button>
-                    </div>
-                    <label for="fence-polygon-sides" class="block text-[11px] font-semibold text-slate-300">Regular polygon sides (3–12)</label>
-                    <input id="fence-polygon-sides" type="number" min="3" max="12" step="1" value="6" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-cyan-400" />
-                </div>
-
-                <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
-                    <h4 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Edit selected shape</h4>
-                    <button type="button" onclick="toggleFenceVertexEdit()" id="fence-edit-vertices-btn" disabled aria-pressed="false" class="w-full bg-slate-800 disabled:opacity-40 hover:bg-slate-700 border border-slate-700 text-white rounded-lg py-2 text-[11px] font-bold">
-                        <i class="fa-solid fa-up-down-left-right mr-1"></i> Edit vertices
-                    </button>
-                    <p class="text-[10px] text-slate-500">Select a fence, enable vertex editing, then drag its handles. Circle radius can be adjusted with the control below.</p>
-                    <label for="fence-circle-radius" class="block text-[11px] font-semibold text-slate-300">Circle radius (meters / image units)</label>
-                    <input id="fence-circle-radius" type="number" min="1" step="any" value="100" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-cyan-400" />
-                </div>
-
-                <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
-                    <h4 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Style selected shape</h4>
-                    <div class="grid grid-cols-2 gap-3">
-                        <div>
-                            <label for="fence-stroke-color" class="block text-[11px] font-semibold text-slate-300 mb-1">Line color</label>
-                            <input id="fence-stroke-color" type="color" value="#06b6d4" class="w-full h-9 bg-slate-900 border border-slate-700 rounded-lg p-1" />
-                        </div>
-                        <div>
-                            <label for="fence-fill-color" class="block text-[11px] font-semibold text-slate-300 mb-1">Fill color</label>
-                            <input id="fence-fill-color" type="color" value="#06b6d4" class="w-full h-9 bg-slate-900 border border-slate-700 rounded-lg p-1" />
-                        </div>
-                    </div>
-                    <label for="fence-opacity" class="block text-[11px] font-semibold text-slate-300">Fill opacity <span id="fence-opacity-value">20%</span></label>
-                    <input id="fence-opacity" type="range" min="0" max="100" value="20" oninput="document.getElementById('fence-opacity-value').textContent = `${this.value}%`" class="w-full" />
-                    <label for="fence-stroke-width" class="block text-[11px] font-semibold text-slate-300">Line width (1–10)</label>
-                    <input id="fence-stroke-width" type="number" min="1" max="10" value="3" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400" />
-                    <label for="fence-line-pattern" class="block text-[11px] font-semibold text-slate-300">Line pattern</label>
-                    <select id="fence-line-pattern" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400">
-                        <option value="solid">Solid</option>
-                        <option value="dashed">Dashed</option>
-                        <option value="dotted">Dotted</option>
-                    </select>
-                    <button type="button" onclick="applyFenceStyle()" id="fence-apply-style-btn" disabled class="w-full bg-slate-800 disabled:opacity-40 hover:bg-slate-700 border border-slate-700 text-white rounded-lg py-2 text-[11px] font-bold">Apply style to selected</button>
-                </div>
-
-                <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
-                    <div class="flex justify-between items-center text-xs">
-                        <h4 class="font-bold text-slate-300 uppercase tracking-wider">Geofences</h4>
-                        <span id="fence-count" class="font-mono font-bold text-cyan-400">0</span>
-                    </div>
-                    <div id="fence-list" class="space-y-1.5 max-h-40 overflow-y-auto text-xs"></div>
-                    <div class="grid grid-cols-2 gap-2">
-                        <button type="button" onclick="exportFences()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-lg py-2 text-[10px] font-bold">Export</button>
-                        <button type="button" onclick="clearFences()" class="bg-rose-950 hover:bg-rose-900 border border-rose-900 text-rose-200 rounded-lg py-2 text-[10px] font-bold">Clear all</button>
+                        <button type="button" onclick="copyWaysIds()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-lg py-2 text-[10px] font-bold">Copy IDs</button>
+                        <button type="button" onclick="exportWaysText()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-lg py-2 text-[10px] font-bold">Export TXT</button>
+                        <button type="button" onclick="exportWaysCSV()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-lg py-2 text-[10px] font-bold">Export CSV</button>
                     </div>
                 </div>
-                <p id="fence-status" role="status" aria-live="polite" class="text-[11px] text-slate-400"></p>
             </div>
 
-            <div id="fence-map-stage" class="flex-1 relative h-full">
+            <div class="flex-1 relative h-[40vh] min-h-[280px] lg:h-full lg:min-h-0">
                 <div class="absolute top-4 left-4 z-[1000]">
                     <select class="map-tile-switcher bg-slate-900/95 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-bold text-grab shadow-lg focus:outline-none focus:border-grab" onchange="changeMapTileLayer(this.value)" aria-label="Map background">
                         <option value="dark">Background: Carto Dark</option>
                         <option value="satellite">Background: Satellite</option>
                         <option value="light">Background: Carto Light</option>
-                        <option value="street">Background: OpenStreetMap</option>
+                        <option value="street">Background: Street (OpenStreetMap)</option>
                     </select>
                 </div>
-                <div id="fence-map" class="w-full h-full"></div>
-            </div>
-            <div id="fence-image-stage" class="hidden flex-1 relative h-full bg-slate-950">
-                <div id="fence-image-map" class="w-full h-full"></div>
-                <div id="fence-image-placeholder" class="absolute inset-0 flex items-center justify-center p-8 text-center pointer-events-none">
-                    <div class="max-w-sm text-slate-400">
-                        <i class="fa-regular fa-image text-4xl text-cyan-400 mb-3"></i>
-                        <p class="text-sm font-bold text-white">Upload an image to start drawing</p>
-                        <p class="text-xs mt-1">Drawings on images use image-relative coordinates, not latitude/longitude.</p>
-                    </div>
-                </div>
+                <div id="ways-map" class="w-full h-full"></div>
             </div>
         </section>
 
@@ -760,5 +687,6 @@
 
     <!-- JAVASCRIPT CORE ALGORITHMS AND APP LOGIC -->
     <script src="assets/js/app.js"></script>
+    <script src="assets/js/ways.js"></script>
 </body>
 </html>
