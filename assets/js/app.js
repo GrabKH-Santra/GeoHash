@@ -145,30 +145,30 @@ function getPolygonCoordinates(geometry) {
 /* =========================================================================
    2. NAVIGATION & TAB SWITCHING LOGIC
    ========================================================================= */
-let searchMap, genMap, polyMap, fenceMap, fenceImageMap;
-let searchTileLayer, genTileLayer, polyTileLayer, fenceTileLayer, fenceImageOverlay;
-let searchLayerGroup, genLayerGroup, polyLayerGroup, fenceMapLayers, fenceImageLayers, fenceLocatorLayer;
+let searchMap, genMap, polyMap, waysMap;
+let searchTileLayer, genTileLayer, polyTileLayer, waysTileLayer;
+let searchLayerGroup, genLayerGroup, polyLayerGroup;
 let searchResultsData = [];
 let genResultsData = [];
 let polyResultsData = [];
 let searchEditMode = null;
-let fenceFeatures = [];
-let selectedFenceId = null;
-let fenceDrawingType = null;
-let fenceDrawingPoints = [];
-let fencePreviewLayer = null;
-let fenceFreehandActive = false;
-let fenceVertexEditMode = false;
-let fenceImageUrl = null;
-let fenceImageDimensions = null;
-let fenceActiveSurface = 'map';
-let fenceFeatureCounter = 0;
-
-const TILE_URLS = {
-    dark: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    satellite: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    light: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-    street: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+const MAP_TILE_LAYERS = {
+    dark: {
+        url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+        attribution: '&copy; <a href="https://carto.com/attributions">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+    },
+    satellite: {
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        attribution: 'Tiles &copy; Esri'
+    },
+    light: {
+        url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+        attribution: '&copy; <a href="https://carto.com/attributions">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+    },
+    street: {
+        url: 'https://tile.openstreetmap.de/{z}/{x}/{y}.png',
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> | Tiles: <a href="https://www.openstreetmap.de/">OpenStreetMap.de</a>'
+    }
 };
 
 const CAMBODIA_PROVINCES = {
@@ -203,12 +203,12 @@ window.onload = function() {
     initSearchMap();
     initGenMap();
     initPolyMap();
-    initFenceMaps();
+    initWaysMap();
     executeGeohashSearch();
 };
 
 function switchNavTab(tab) {
-    ['home', 'search', 'generator', 'polygon', 'geofence', 'docs'].forEach(t => {
+    ['home', 'search', 'generator', 'polygon', 'ways', 'docs'].forEach(t => {
         const btn = document.getElementById(`nav-item-${t}`);
         const view = document.getElementById(`view-${t}`);
         if (t === tab) {
@@ -224,8 +224,7 @@ function switchNavTab(tab) {
         if (tab === 'search' && searchMap) searchMap.invalidateSize();
         if (tab === 'generator' && genMap) genMap.invalidateSize();
         if (tab === 'polygon' && polyMap) polyMap.invalidateSize();
-        if (tab === 'geofence' && fenceActiveSurface === 'map' && fenceMap) fenceMap.invalidateSize();
-        if (tab === 'geofence' && fenceActiveSurface === 'image' && fenceImageMap) fenceImageMap.invalidateSize();
+        if (tab === 'ways' && waysMap) waysMap.invalidateSize();
     }, 100);
 }
 
@@ -266,106 +265,32 @@ function initPolyMap() {
     polyLayerGroup = L.layerGroup().addTo(polyMap);
 }
 
-function initFenceMaps() {
-    fenceMap = L.map('fence-map', { zoomControl: false }).setView([12.5657, 104.9910], 8);
-    fenceTileLayer = createMapTileLayer(fenceMap);
-    L.control.zoom({ position: 'topright' }).addTo(fenceMap);
-    fenceMapLayers = L.layerGroup().addTo(fenceMap);
-    fenceLocatorLayer = L.layerGroup().addTo(fenceMap);
-    fenceMap.on('click', event => handleFenceMapClick(event.latlng));
-    bindFenceFreehandEvents(fenceMap);
-    fenceMap.on('dblclick', event => {
-        if (fenceDrawingType === 'polygon' || fenceDrawingType === 'polyline') {
-            finishFenceDrawing();
-            if (event.originalEvent) L.DomEvent.stop(event.originalEvent);
-        }
-    });
-
-    fenceImageMap = L.map('fence-image-map', {
-        crs: L.CRS.Simple,
-        zoomControl: false,
-        attributionControl: false,
-        minZoom: -5,
-        maxZoom: 3
-    });
-    fenceImageMap.createPane('fenceImagePane');
-    fenceImageMap.getPane('fenceImagePane').style.zIndex = '200';
-    fenceImageMap.getPane('fenceImagePane').style.pointerEvents = 'none';
-    L.control.zoom({ position: 'topright' }).addTo(fenceImageMap);
-    fenceImageLayers = L.layerGroup().addTo(fenceImageMap);
-    fenceImageMap.on('click', event => handleFenceMapClick(event.latlng));
-    bindFenceFreehandEvents(fenceImageMap);
-    fenceImageMap.on('dblclick', event => {
-        if (fenceDrawingType === 'polygon' || fenceDrawingType === 'polyline') {
-            finishFenceDrawing();
-            if (event.originalEvent) L.DomEvent.stop(event.originalEvent);
-        }
-    });
-    renderFenceList();
-}
-
-function bindFenceFreehandEvents(map) {
-    map.on('mousedown', event => {
-        if (fenceActiveSurface !== (map === fenceMap ? 'map' : 'image') ||
-            fenceDrawingType !== 'freehand-line') return;
-        fenceFreehandActive = true;
-        fenceDrawingPoints = [[event.latlng.lat, event.latlng.lng]];
-        map.dragging.disable();
-        renderFencePreview();
-    });
-    map.on('mousemove', event => {
-        if (!fenceFreehandActive || activeFenceMap() !== map) return;
-        const previous = fenceDrawingPoints[fenceDrawingPoints.length - 1];
-        const distance = fenceActiveSurface === 'image'
-            ? Math.hypot(event.latlng.lat - previous[0], event.latlng.lng - previous[1])
-            : map.distance(L.latLng(previous[0], previous[1]), event.latlng);
-        if (distance < 2) return;
-        fenceDrawingPoints.push([event.latlng.lat, event.latlng.lng]);
-        renderFencePreview();
-    });
-    map.on('mouseup', () => {
-        if (!fenceFreehandActive || activeFenceMap() !== map) return;
-        map.dragging.enable();
-        fenceFreehandActive = false;
-        if (fenceDrawingPoints.length < 2) {
-            document.getElementById('fence-status').textContent = 'Drag farther to create a freehand line.';
-            cancelFenceDrawing();
-            return;
-        }
-        createFenceFeature('freehand-line', fenceDrawingPoints.slice(), null,
-            document.getElementById('fence-poi-id').value.trim());
-        cancelFenceDrawing();
-    });
-}
-
-function createMapTileLayer(map) {
-    return L.tileLayer(TILE_URLS.dark, {
+function createMapTileLayer(map, type = 'dark') {
+    const tileLayer = MAP_TILE_LAYERS[type] || MAP_TILE_LAYERS.dark;
+    return L.tileLayer(tileLayer.url, {
         maxZoom: 19,
-        attribution: '&copy; CartoDB, OpenStreetMap, Esri'
+        attribution: tileLayer.attribution
     }).addTo(map);
 }
 
 function changeMapTileLayer(type) {
-    const tileUrl = TILE_URLS[type] || TILE_URLS.dark;
+    const selectedType = MAP_TILE_LAYERS[type] ? type : 'dark';
     [
         [searchMap, searchTileLayer],
         [genMap, genTileLayer],
         [polyMap, polyTileLayer],
-        [fenceMap, fenceTileLayer]
+        [waysMap, waysTileLayer]
     ].forEach(([map, currentLayer]) => {
         if (!map) return;
         if (currentLayer) map.removeLayer(currentLayer);
-        const nextLayer = L.tileLayer(tileUrl, {
-            maxZoom: 19,
-            attribution: '&copy; CartoDB, OpenStreetMap, Esri'
-        }).addTo(map);
+        const nextLayer = createMapTileLayer(map, selectedType);
         if (map === searchMap) searchTileLayer = nextLayer;
         if (map === genMap) genTileLayer = nextLayer;
         if (map === polyMap) polyTileLayer = nextLayer;
-        if (map === fenceMap) fenceTileLayer = nextLayer;
+        if (map === waysMap) waysTileLayer = nextLayer;
     });
     document.querySelectorAll('.map-tile-switcher').forEach(select => {
-        select.value = TILE_URLS[type] ? type : 'dark';
+        select.value = selectedType;
     });
 }
 
@@ -373,709 +298,6 @@ function escapeHTML(value) {
     return String(value).replace(/[&<>"']/g, character => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     })[character]);
-}
-
-function activeFenceMap() {
-    return fenceActiveSurface === 'map' ? fenceMap : fenceImageMap;
-}
-
-function activeFenceLayerGroup() {
-    return fenceActiveSurface === 'map' ? fenceMapLayers : fenceImageLayers;
-}
-
-function setFenceSurface(surface) {
-    if (surface === 'image' && !fenceImageDimensions) {
-        document.getElementById('fence-status').textContent = 'Upload an image before switching to the image drawing surface.';
-        return;
-    }
-    cancelFenceDrawing();
-    fenceVertexEditMode = false;
-    const editButton = document.getElementById('fence-edit-vertices-btn');
-    editButton.setAttribute('aria-pressed', 'false');
-    editButton.classList.remove('border-cyan-400');
-    fenceActiveSurface = surface;
-    document.getElementById('fence-map-stage').classList.toggle('hidden', surface !== 'map');
-    document.getElementById('fence-image-stage').classList.toggle('hidden', surface !== 'image');
-    document.getElementById('fence-map-mode-btn').setAttribute('aria-pressed', String(surface === 'map'));
-    document.getElementById('fence-image-mode-btn').setAttribute('aria-pressed', String(surface === 'image'));
-    document.getElementById('fence-map-mode-btn').className = surface === 'map'
-        ? 'bg-cyan-600 text-white border border-cyan-500 font-bold py-2 rounded-lg text-[11px] transition'
-        : 'bg-slate-800 text-slate-300 border border-slate-700 font-bold py-2 rounded-lg text-[11px] transition';
-    document.getElementById('fence-image-mode-btn').className = surface === 'image'
-        ? 'bg-cyan-600 text-white border border-cyan-500 font-bold py-2 rounded-lg text-[11px] transition'
-        : 'bg-slate-800 text-slate-300 border border-slate-700 font-bold py-2 rounded-lg text-[11px] transition';
-    renderFenceLayers();
-    renderFenceList();
-    window.setTimeout(() => activeFenceMap().invalidateSize(), 100);
-}
-
-function handleFenceImageUpload(event) {
-    const file = event.target.files && event.target.files[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-        document.getElementById('fence-status').textContent = 'Choose a supported image file.';
-        event.target.value = '';
-        return;
-    }
-
-    const nextUrl = URL.createObjectURL(file);
-    const image = new Image();
-    image.onerror = () => {
-        URL.revokeObjectURL(nextUrl);
-        document.getElementById('fence-status').textContent = 'Could not load the selected image.';
-        event.target.value = '';
-    };
-    image.onload = () => {
-        if (fenceImageUrl) URL.revokeObjectURL(fenceImageUrl);
-        fenceImageUrl = nextUrl;
-        fenceImageDimensions = { width: image.naturalWidth, height: image.naturalHeight, name: file.name };
-        if (fenceImageOverlay) fenceImageMap.removeLayer(fenceImageOverlay);
-        const bounds = [[0, 0], [image.naturalHeight, image.naturalWidth]];
-        fenceImageOverlay = L.imageOverlay(fenceImageUrl, bounds, {
-            pane: 'fenceImagePane',
-            interactive: false
-        }).addTo(fenceImageMap);
-        document.getElementById('fence-image-placeholder').classList.add('hidden');
-        document.getElementById('fence-image-name').textContent =
-            `${file.name} · ${image.naturalWidth} × ${image.naturalHeight}px`;
-        fenceImageMap.fitBounds(bounds);
-        document.getElementById('fence-status').textContent =
-            `Image ready. Image drawings use pixel coordinates and export separately from geographic GeoJSON.`;
-        event.target.value = '';
-        if (fenceActiveSurface === 'image') {
-            window.setTimeout(() => fenceImageMap.invalidateSize(), 100);
-        }
-    };
-    image.src = nextUrl;
-}
-
-function locateFencePOI() {
-    const poiId = document.getElementById('fence-poi-id').value.trim();
-    const latitudeText = document.getElementById('fence-lat').value.trim();
-    const longitudeText = document.getElementById('fence-lng').value.trim();
-    const latitude = Number(latitudeText);
-    const longitude = Number(longitudeText);
-    if (!latitudeText || !longitudeText || !isValidCoordinate([longitude, latitude])) {
-        document.getElementById('fence-status').textContent =
-            'Enter a valid latitude (−90 to 90) and longitude (−180 to 180).';
-        return;
-    }
-    if (fenceActiveSurface !== 'map') setFenceSurface('map');
-    fenceMap.setView([latitude, longitude], 17);
-    fenceLocatorLayer.clearLayers();
-    const label = poiId ? `POI ${escapeHTML(poiId)}` : 'Selected location';
-    L.circleMarker([latitude, longitude], {
-        radius: 8, color: '#fbbf24', weight: 3, fillColor: '#fbbf24',
-        fillOpacity: 0.9, bubbleMouseEvents: false
-    }).bindPopup(`<strong>${label}</strong><br>${latitude.toFixed(6)}, ${longitude.toFixed(6)}`)
-        .addTo(fenceLocatorLayer);
-    document.getElementById('fence-status').textContent =
-        `${poiId ? `Located POI ${poiId}` : 'Located coordinates'} at ${latitude.toFixed(6)}, ${longitude.toFixed(6)}.`;
-}
-
-function addFencePOIPoint() {
-    const poiId = document.getElementById('fence-poi-id').value.trim();
-    const latitudeText = document.getElementById('fence-lat').value.trim();
-    const longitudeText = document.getElementById('fence-lng').value.trim();
-    const latitude = Number(latitudeText);
-    const longitude = Number(longitudeText);
-    if (!poiId) {
-        document.getElementById('fence-status').textContent = 'Enter a POI ID to label the point fence.';
-        return;
-    }
-    if (!latitudeText || !longitudeText || !isValidCoordinate([longitude, latitude])) {
-        document.getElementById('fence-status').textContent = 'Enter valid latitude and longitude coordinates first.';
-        return;
-    }
-    if (fenceActiveSurface !== 'map') setFenceSurface('map');
-    createFenceFeature('marker', [[latitude, longitude]], null, poiId);
-    fenceMap.setView([latitude, longitude], 17);
-}
-
-function startFenceDrawing(type) {
-    if (![
-        'marker', 'circle', 'rectangle', 'square', 'ellipse', 'triangle',
-        'segment', 'horizontal-line', 'vertical-line', 'polyline', 'freehand-line', 'polygon', 'regular-polygon'
-    ].includes(type)) return;
-    if (fenceActiveSurface === 'image' && !fenceImageDimensions) {
-        document.getElementById('fence-status').textContent = 'Upload an image before drawing on the image surface.';
-        return;
-    }
-    cancelFenceDrawing();
-    fenceVertexEditMode = false;
-    selectedFenceId = null;
-    document.getElementById('fence-apply-style-btn').disabled = true;
-    document.getElementById('fence-edit-vertices-btn').disabled = true;
-    document.getElementById('fence-edit-vertices-btn').setAttribute('aria-pressed', 'false');
-    document.getElementById('fence-edit-vertices-btn').classList.remove('border-cyan-400');
-    renderFenceLayers();
-    fenceDrawingType = type;
-    fenceDrawingPoints = [];
-    activeFenceMap().doubleClickZoom.disable();
-    activeFenceMap().getContainer().style.cursor = 'crosshair';
-    const labels = {
-        marker: 'Click once to place a point.',
-        circle: 'Click the center to place a circle using the radius below.',
-        rectangle: 'Click two opposite corners to create a rectangle.',
-        square: 'Click two opposite corners. The tool keeps all sides equal.',
-        ellipse: 'Click the center, then a point defining the horizontal and vertical radii.',
-        triangle: 'Click three corners to create a triangle.',
-        'regular-polygon': 'Click the center, then a point defining its radius. Set the number of sides below.',
-        segment: 'Click two endpoints to create a straight line segment.',
-        'horizontal-line': 'Click two points. The line stays level (constant latitude on a map).',
-        'vertical-line': 'Click two points. The line stays upright (constant longitude on a map).',
-        polyline: 'Click to add line vertices, then click Finish or double-click.',
-        'freehand-line': 'Click and drag on the surface to draw a freehand line.',
-        polygon: 'Click to add polygon vertices, then click Finish or double-click.'
-    };
-    document.getElementById('fence-draw-help').textContent = labels[type];
-    document.getElementById('fence-finish-btn').disabled = !['polygon', 'polyline'].includes(type);
-    document.getElementById('fence-undo-btn').disabled = true;
-    document.getElementById('fence-status').textContent = `Drawing ${type}.`;
-}
-
-function handleFenceMapClick(latlng) {
-    if (fenceDrawingType === 'freehand-line') return;
-    if (!fenceDrawingType) {
-        if (fenceActiveSurface === 'image' && fenceImageDimensions) {
-            const x = Math.round(latlng.lng);
-            const y = Math.round(fenceImageDimensions.height - latlng.lat);
-            document.getElementById('fence-status').textContent = `Image position: x ${x}px, y ${y}px.`;
-        }
-        return;
-    }
-
-    if (fenceActiveSurface === 'map' && !isValidCoordinate([latlng.lng, latlng.lat])) {
-        document.getElementById('fence-status').textContent = 'The clicked location is outside valid geographic coordinates.';
-        return;
-    }
-    if (fenceActiveSurface === 'image' &&
-        (latlng.lng < 0 || latlng.lng > fenceImageDimensions.width ||
-         latlng.lat < 0 || latlng.lat > fenceImageDimensions.height)) {
-        document.getElementById('fence-status').textContent = 'Draw inside the uploaded image bounds.';
-        return;
-    }
-
-    if (fenceDrawingType === 'marker') {
-        createFenceFeature('marker', [[latlng.lat, latlng.lng]], null, document.getElementById('fence-poi-id').value.trim());
-        cancelFenceDrawing();
-        return;
-    }
-    if (fenceDrawingType === 'circle') {
-        const radius = Number(document.getElementById('fence-circle-radius').value);
-        if (!Number.isFinite(radius) || radius <= 0) {
-            document.getElementById('fence-status').textContent = 'Circle radius must be greater than zero.';
-            return;
-        }
-        createFenceFeature('circle', [[latlng.lat, latlng.lng]], radius, document.getElementById('fence-poi-id').value.trim());
-        cancelFenceDrawing();
-        return;
-    }
-    if (fenceDrawingType === 'rectangle' && fenceDrawingPoints.length === 1) {
-        const first = fenceDrawingPoints[0];
-        createFenceFeature('rectangle', [first, [latlng.lat, latlng.lng]], null, document.getElementById('fence-poi-id').value.trim());
-        cancelFenceDrawing();
-        return;
-    }
-
-    const point = [latlng.lat, latlng.lng];
-    if (fenceDrawingPoints.length && fenceDrawingType === 'horizontal-line') {
-        point[0] = fenceDrawingPoints[0][0];
-    } else if (fenceDrawingPoints.length && fenceDrawingType === 'vertical-line') {
-        point[1] = fenceDrawingPoints[0][1];
-    }
-    fenceDrawingPoints.push(point);
-
-    if (fenceDrawingPoints.length === 2 && fenceDrawingType === 'square') {
-        createFenceFeature('square', createFenceSquarePoints(fenceDrawingPoints[0], fenceDrawingPoints[1]), null,
-            document.getElementById('fence-poi-id').value.trim());
-        cancelFenceDrawing();
-        return;
-    }
-    if (fenceDrawingPoints.length === 2 && fenceDrawingType === 'ellipse') {
-        try {
-            createFenceFeature('ellipse', createFenceEllipsePoints(fenceDrawingPoints[0], fenceDrawingPoints[1]), null,
-                document.getElementById('fence-poi-id').value.trim());
-        } catch (error) {
-            fenceDrawingPoints.pop();
-            document.getElementById('fence-status').textContent = error.message;
-            renderFencePreview();
-            return;
-        }
-        cancelFenceDrawing();
-        return;
-    }
-    if (fenceDrawingPoints.length === 2 && fenceDrawingType === 'regular-polygon') {
-        const sides = Number(document.getElementById('fence-polygon-sides').value);
-        if (!Number.isInteger(sides) || sides < 3 || sides > 12) {
-            fenceDrawingPoints.pop();
-            document.getElementById('fence-status').textContent = 'Regular polygons need between 3 and 12 sides.';
-            renderFencePreview();
-            return;
-        }
-        try {
-            createFenceFeature('regular-polygon',
-                createFenceEllipsePoints(fenceDrawingPoints[0], fenceDrawingPoints[1], sides), null,
-                document.getElementById('fence-poi-id').value.trim());
-        } catch (error) {
-            fenceDrawingPoints.pop();
-            document.getElementById('fence-status').textContent = error.message;
-            renderFencePreview();
-            return;
-        }
-        cancelFenceDrawing();
-        return;
-    }
-    if (fenceDrawingPoints.length === 2 && ['segment', 'horizontal-line', 'vertical-line'].includes(fenceDrawingType)) {
-        createFenceFeature(fenceDrawingType, fenceDrawingPoints.slice(), null,
-            document.getElementById('fence-poi-id').value.trim());
-        cancelFenceDrawing();
-        return;
-    }
-    if (fenceDrawingPoints.length === 3 && fenceDrawingType === 'triangle') {
-        createFenceFeature('triangle', fenceDrawingPoints.slice(), null,
-            document.getElementById('fence-poi-id').value.trim());
-        cancelFenceDrawing();
-        return;
-    }
-
-    document.getElementById('fence-finish-btn').disabled =
-        (fenceDrawingType === 'polygon' && fenceDrawingPoints.length < 3) ||
-        (fenceDrawingType === 'polyline' && fenceDrawingPoints.length < 2);
-    document.getElementById('fence-undo-btn').disabled = false;
-    renderFencePreview();
-    document.getElementById('fence-status').textContent = `${fenceDrawingPoints.length} point${fenceDrawingPoints.length === 1 ? '' : 's'} added.`;
-}
-
-function createFenceSquarePoints(first, opposite) {
-    if (fenceActiveSurface === 'image') {
-        const side = Math.max(Math.abs(opposite[0] - first[0]), Math.abs(opposite[1] - first[1]));
-        const latDirection = opposite[0] >= first[0] ? 1 : -1;
-        const lngDirection = opposite[1] >= first[1] ? 1 : -1;
-        return [
-            first.slice(),
-            [first[0] + side * latDirection, first[1]],
-            [first[0] + side * latDirection, first[1] + side * lngDirection],
-            [first[0], first[1] + side * lngDirection]
-        ];
-    }
-    const map = activeFenceMap();
-    const zoom = map.getZoom();
-    const start = map.project(L.latLng(first[0], first[1]), zoom);
-    const end = map.project(L.latLng(opposite[0], opposite[1]), zoom);
-    const side = Math.max(Math.abs(end.x - start.x), Math.abs(end.y - start.y));
-    const xDirection = end.x >= start.x ? 1 : -1;
-    const yDirection = end.y >= start.y ? 1 : -1;
-    return [
-        map.unproject(start, zoom),
-        map.unproject(L.point(start.x, start.y + side * yDirection), zoom),
-        map.unproject(L.point(start.x + side * xDirection, start.y + side * yDirection), zoom),
-        map.unproject(L.point(start.x + side * xDirection, start.y), zoom)
-    ].map(point => [point.lat, point.lng]);
-}
-
-function createFenceEllipsePoints(center, edge, sides = 64) {
-    const radiusLat = Math.abs(edge[0] - center[0]);
-    const radiusLng = Math.abs(edge[1] - center[1]);
-    if (!radiusLat && !radiusLng) throw new Error('Ellipse must have a non-zero width and height.');
-    return Array.from({ length: sides }, (_, index) => {
-        const angle = (index / sides) * Math.PI * 2;
-        return [
-            center[0] + Math.sin(angle) * radiusLat,
-            center[1] + Math.cos(angle) * radiusLng
-        ];
-    });
-}
-
-function getFenceStyleFromInputs() {
-    const width = Number(document.getElementById('fence-stroke-width').value);
-    if (!Number.isInteger(width) || width < 1 || width > 10) {
-        throw new Error('Line width must be a whole number between 1 and 10.');
-    }
-    return {
-        color: document.getElementById('fence-stroke-color').value,
-        fillColor: document.getElementById('fence-fill-color').value,
-        fillOpacity: Number(document.getElementById('fence-opacity').value) / 100,
-        weight: width,
-        dashArray: {
-            solid: null,
-            dashed: '8 6',
-            dotted: '2 6'
-        }[document.getElementById('fence-line-pattern').value]
-    };
-}
-
-function createFenceFeature(type, points, radius, poiId = '') {
-    if (fenceActiveSurface === 'map' && points.some(([latitude, longitude]) => !isValidCoordinate([longitude, latitude]))) {
-        document.getElementById('fence-status').textContent = 'The shape extends outside valid geographic coordinates.';
-        return;
-    }
-    if (fenceActiveSurface === 'image' && points.some(([y, x]) =>
-        x < 0 || x > fenceImageDimensions.width || y < 0 || y > fenceImageDimensions.height)) {
-        document.getElementById('fence-status').textContent = 'The shape extends outside the uploaded image bounds.';
-        return;
-    }
-    let style;
-    try {
-        style = getFenceStyleFromInputs();
-    } catch (error) {
-        document.getElementById('fence-status').textContent = error.message;
-        return;
-    }
-    fenceFeatureCounter++;
-    const feature = {
-        id: `fence-${fenceFeatureCounter}`,
-        type,
-        surface: fenceActiveSurface,
-        points,
-        radius,
-        poiId,
-        style
-    };
-    fenceFeatures.push(feature);
-    selectedFenceId = feature.id;
-    document.getElementById('fence-apply-style-btn').disabled = false;
-    document.getElementById('fence-edit-vertices-btn').disabled = false;
-    renderFenceLayers();
-    renderFenceList();
-    document.getElementById('fence-status').textContent = `${type[0].toUpperCase()}${type.slice(1)} fence added.`;
-}
-
-function renderFenceLayers() {
-    if (!fenceMapLayers || !fenceImageLayers) return;
-    fenceMapLayers.clearLayers();
-    fenceImageLayers.clearLayers();
-    fenceFeatures.filter(feature => feature.surface === 'map' || feature.surface === 'image').forEach(feature => {
-        const group = feature.surface === 'map' ? fenceMapLayers : fenceImageLayers;
-        const style = { ...feature.style, bubbleMouseEvents: false };
-        let layer;
-        if (feature.type === 'marker') {
-            layer = L.circleMarker(feature.points[0], {
-                ...style, radius: 7, fillColor: feature.style.fillColor, fillOpacity: Math.max(feature.style.fillOpacity, 0.65)
-            });
-        } else if (feature.type === 'circle') {
-            layer = L.circle(feature.points[0], { ...style, radius: feature.radius });
-        } else if (feature.type === 'rectangle') {
-            layer = L.rectangle(feature.points, style);
-        } else if (['polygon', 'square', 'ellipse', 'triangle', 'regular-polygon'].includes(feature.type)) {
-            layer = L.polygon(feature.points, style);
-        } else {
-            layer = L.polyline(feature.points, style);
-        }
-        const selected = feature.id === selectedFenceId;
-        if (selected) layer.setStyle({ weight: Math.min(feature.style.weight + 2, 12) });
-        const description = feature.poiId ? `<br>POI: ${escapeHTML(feature.poiId)}` : '';
-        layer.bindPopup(`<strong>${escapeHTML(feature.type)}</strong>${description}`);
-        layer.on('click', () => selectFenceFeature(feature.id));
-        layer.addTo(group);
-        if (feature.id === selectedFenceId && fenceVertexEditMode) {
-            feature.points.forEach((point, index) => {
-                const handle = L.marker(point, {
-                    draggable: true,
-                    icon: L.divIcon({ className: 'fence-vertex-handle', iconSize: [12, 12], iconAnchor: [6, 6] }),
-                    zIndexOffset: 1000
-                });
-                handle.on('dragend', event => {
-                    const position = event.target.getLatLng();
-                    if (feature.surface === 'map' && !isValidCoordinate([position.lng, position.lat])) {
-                        document.getElementById('fence-status').textContent = 'A vertex must remain within valid geographic coordinates.';
-                        renderFenceLayers();
-                        return;
-                    }
-                    if (feature.surface === 'image' &&
-                        (position.lng < 0 || position.lng > fenceImageDimensions.width ||
-                         position.lat < 0 || position.lat > fenceImageDimensions.height)) {
-                        document.getElementById('fence-status').textContent = 'Keep image fence vertices within the image bounds.';
-                        renderFenceLayers();
-                        return;
-                    }
-                    const point = [position.lat, position.lng];
-                    if (feature.type === 'vertical-line' && feature.points.length > 1) {
-                        point[1] = feature.points[0][1];
-                    } else if (feature.type === 'horizontal-line' && feature.points.length > 1) {
-                        point[0] = feature.points[0][0];
-                    }
-                    feature.points[index] = point;
-                    document.getElementById('fence-status').textContent = 'Fence vertex updated.';
-                    renderFenceLayers();
-                    renderFenceList();
-                });
-                handle.addTo(group);
-            });
-        }
-    });
-    renderFencePreview();
-}
-
-function renderFencePreview() {
-    const group = activeFenceLayerGroup();
-    if (fencePreviewLayer && group.hasLayer(fencePreviewLayer)) group.removeLayer(fencePreviewLayer);
-    fencePreviewLayer = null;
-    if (!fenceDrawingType || !fenceDrawingPoints.length) return;
-    const style = { color: '#fbbf24', weight: 2, dashArray: '5 5', fillOpacity: 0.1, bubbleMouseEvents: false };
-    if (fenceDrawingType === 'rectangle' && fenceDrawingPoints.length === 2) {
-        fencePreviewLayer = L.rectangle(fenceDrawingPoints, style);
-    } else if (fenceDrawingType === 'square' && fenceDrawingPoints.length === 2) {
-        fencePreviewLayer = L.polygon(createFenceSquarePoints(fenceDrawingPoints[0], fenceDrawingPoints[1]), style);
-    } else if (fenceDrawingType === 'ellipse' && fenceDrawingPoints.length === 2) {
-        fencePreviewLayer = L.polygon(createFenceEllipsePoints(fenceDrawingPoints[0], fenceDrawingPoints[1]), style);
-    } else if (fenceDrawingType === 'regular-polygon' && fenceDrawingPoints.length === 2) {
-        const sides = Number(document.getElementById('fence-polygon-sides').value);
-        if (Number.isInteger(sides) && sides >= 3 && sides <= 12) {
-            fencePreviewLayer = L.polygon(createFenceEllipsePoints(fenceDrawingPoints[0], fenceDrawingPoints[1], sides), style);
-        }
-    } else if (fenceDrawingType === 'circle') {
-        fencePreviewLayer = L.circle(fenceDrawingPoints[0], {
-            ...style, radius: Number(document.getElementById('fence-circle-radius').value) || 1
-        });
-    } else if (fenceDrawingType === 'polygon' && fenceDrawingPoints.length >= 3) {
-        fencePreviewLayer = L.polygon(fenceDrawingPoints, style);
-    } else if (fenceDrawingPoints.length >= 2) {
-        fencePreviewLayer = L.polyline(fenceDrawingPoints, style);
-    } else {
-        fencePreviewLayer = L.circleMarker(fenceDrawingPoints[0], { ...style, radius: 5 });
-    }
-    fencePreviewLayer.addTo(group);
-}
-
-function finishFenceDrawing() {
-    if (!fenceDrawingType) return;
-    const type = fenceDrawingType;
-    const points = fenceDrawingPoints.filter((point, index, list) =>
-        index === 0 || Math.abs(point[0] - list[index - 1][0]) > 1e-10 ||
-        Math.abs(point[1] - list[index - 1][1]) > 1e-10
-    );
-    if (type === 'polygon' && points.length > 1 &&
-        Math.abs(points[0][0] - points[points.length - 1][0]) <= 1e-10 &&
-        Math.abs(points[0][1] - points[points.length - 1][1]) <= 1e-10) {
-        points.pop();
-    }
-    const minimum = type === 'polygon' ? 3 : 2;
-    if (!['polygon', 'polyline'].includes(type) || points.length < minimum) {
-        document.getElementById('fence-status').textContent = `${type} needs at least ${minimum} points.`;
-        return;
-    }
-    createFenceFeature(type, points, null, document.getElementById('fence-poi-id').value.trim());
-    cancelFenceDrawing();
-}
-
-function undoFenceVertex() {
-    if (!fenceDrawingPoints.length) return;
-    fenceDrawingPoints.pop();
-    document.getElementById('fence-finish-btn').disabled =
-        (fenceDrawingType === 'polygon' && fenceDrawingPoints.length < 3) ||
-        (fenceDrawingType === 'polyline' && fenceDrawingPoints.length < 2);
-    document.getElementById('fence-undo-btn').disabled = fenceDrawingPoints.length === 0;
-    renderFencePreview();
-}
-
-function cancelFenceDrawing() {
-    fenceFreehandActive = false;
-    if (fencePreviewLayer && activeFenceLayerGroup() && activeFenceLayerGroup().hasLayer(fencePreviewLayer)) {
-        activeFenceLayerGroup().removeLayer(fencePreviewLayer);
-    }
-    fencePreviewLayer = null;
-    fenceDrawingType = null;
-    fenceDrawingPoints = [];
-    if (fenceMap) {
-        fenceMap.doubleClickZoom.enable();
-        fenceMap.dragging.enable();
-        fenceMap.getContainer().style.cursor = '';
-    }
-    if (fenceImageMap) {
-        fenceImageMap.doubleClickZoom.enable();
-        fenceImageMap.dragging.enable();
-        fenceImageMap.getContainer().style.cursor = '';
-    }
-    const finish = document.getElementById('fence-finish-btn');
-    const undo = document.getElementById('fence-undo-btn');
-    if (finish) finish.disabled = true;
-    if (undo) undo.disabled = true;
-    const help = document.getElementById('fence-draw-help');
-    if (help) help.textContent = 'Choose a shape, then click on the active surface. Finish lines and polygons with the button below.';
-}
-
-function selectFenceFeature(id) {
-    selectedFenceId = id;
-    const feature = fenceFeatures.find(item => item.id === id);
-    if (feature) {
-        document.getElementById('fence-stroke-color').value = feature.style.color;
-        document.getElementById('fence-fill-color').value = feature.style.fillColor;
-        document.getElementById('fence-opacity').value = Math.round(feature.style.fillOpacity * 100);
-        document.getElementById('fence-opacity-value').textContent = `${Math.round(feature.style.fillOpacity * 100)}%`;
-        document.getElementById('fence-stroke-width').value = feature.style.weight;
-        document.getElementById('fence-line-pattern').value =
-            feature.style.dashArray === '8 6' ? 'dashed' :
-                feature.style.dashArray === '2 6' ? 'dotted' : 'solid';
-        document.getElementById('fence-apply-style-btn').disabled = false;
-        document.getElementById('fence-circle-radius').value = feature.type === 'circle'
-            ? feature.radius
-            : document.getElementById('fence-circle-radius').value;
-        document.getElementById('fence-edit-vertices-btn').disabled = false;
-        if (feature.surface !== fenceActiveSurface) setFenceSurface(feature.surface);
-    }
-    renderFenceLayers();
-    renderFenceList();
-}
-
-function applyFenceStyle() {
-    const feature = fenceFeatures.find(item => item.id === selectedFenceId);
-    if (!feature) return;
-    try {
-        const style = getFenceStyleFromInputs();
-        let radius;
-        if (feature.type === 'circle') {
-            radius = Number(document.getElementById('fence-circle-radius').value);
-            if (!Number.isFinite(radius) || radius <= 0) throw new Error('Circle radius must be greater than zero.');
-        }
-        feature.style = style;
-        if (feature.type === 'circle') feature.radius = radius;
-        renderFenceLayers();
-        renderFenceList();
-        document.getElementById('fence-status').textContent = 'Style applied to the selected fence.';
-    } catch (error) {
-        document.getElementById('fence-status').textContent = error.message;
-    }
-}
-
-function toggleFenceVertexEdit() {
-    if (!selectedFenceId) return;
-    fenceVertexEditMode = !fenceVertexEditMode;
-    document.getElementById('fence-edit-vertices-btn').setAttribute('aria-pressed', String(fenceVertexEditMode));
-    document.getElementById('fence-edit-vertices-btn').classList.toggle('border-cyan-400', fenceVertexEditMode);
-    renderFenceLayers();
-    document.getElementById('fence-status').textContent = fenceVertexEditMode
-        ? 'Drag the yellow handles to adjust the selected shape.'
-        : 'Vertex editing disabled.';
-}
-
-function deleteFenceFeature(id) {
-    fenceFeatures = fenceFeatures.filter(feature => feature.id !== id);
-    if (selectedFenceId === id) {
-        selectedFenceId = null;
-        fenceVertexEditMode = false;
-        document.getElementById('fence-apply-style-btn').disabled = true;
-        document.getElementById('fence-edit-vertices-btn').disabled = true;
-        document.getElementById('fence-edit-vertices-btn').setAttribute('aria-pressed', 'false');
-        document.getElementById('fence-edit-vertices-btn').classList.remove('border-cyan-400');
-    }
-    renderFenceLayers();
-    renderFenceList();
-    document.getElementById('fence-status').textContent = 'Fence removed.';
-}
-
-function renderFenceList() {
-    const container = document.getElementById('fence-list');
-    if (!container) return;
-    const visibleFeatures = fenceFeatures.filter(feature => feature.surface === fenceActiveSurface);
-    document.getElementById('fence-count').textContent = `${visibleFeatures.length} on ${fenceActiveSurface}`;
-    container.innerHTML = visibleFeatures.map((feature, index) => `
-        <div class="flex items-center gap-1">
-            <button type="button" onclick="selectFenceFeature('${feature.id}')" class="flex-1 min-w-0 text-left p-2 rounded-lg border ${feature.id === selectedFenceId ? 'border-amber-400 bg-slate-900' : 'border-slate-800 bg-slate-900/60'}">
-                <span class="block truncate text-white font-semibold">${escapeHTML(feature.poiId || `${feature.type[0].toUpperCase()}${feature.type.slice(1)} ${index + 1}`)}</span>
-                <span class="block text-[10px] text-slate-400">${escapeHTML(feature.type)}${feature.type === 'circle' ? ` · r ${feature.radius}` : ''}</span>
-            </button>
-            <button type="button" aria-label="Delete fence ${index + 1}" onclick="deleteFenceFeature('${feature.id}')" class="p-2 text-rose-300 hover:bg-rose-950 rounded-lg"><i class="fa-solid fa-trash"></i></button>
-        </div>
-    `).join('') || '<p class="text-[10px] text-slate-500">No fences on this surface yet.</p>';
-}
-
-function clearFences() {
-    if (!fenceFeatures.length) {
-        cancelFenceDrawing();
-        return;
-    }
-    if (!window.confirm('Delete all drawn geofences on both the map and image?')) return;
-    cancelFenceDrawing();
-    fenceFeatures = [];
-    selectedFenceId = null;
-    fenceVertexEditMode = false;
-    fenceLocatorLayer.clearLayers();
-    document.getElementById('fence-apply-style-btn').disabled = true;
-    document.getElementById('fence-edit-vertices-btn').disabled = true;
-    document.getElementById('fence-edit-vertices-btn').setAttribute('aria-pressed', 'false');
-    document.getElementById('fence-edit-vertices-btn').classList.remove('border-cyan-400');
-    renderFenceLayers();
-    renderFenceList();
-    document.getElementById('fence-status').textContent = 'All geofences cleared.';
-}
-
-function exportFences() {
-    const visibleFeatures = fenceFeatures.filter(feature => feature.surface === fenceActiveSurface);
-    if (!visibleFeatures.length) {
-        document.getElementById('fence-status').textContent = 'There are no geofences on this surface to export.';
-        return;
-    }
-    if (fenceActiveSurface === 'image') {
-        const imageExport = {
-            type: 'ImageGeofenceCollection',
-            image: fenceImageDimensions,
-            coordinateSystem: 'image-pixels-origin-top-left',
-            features: visibleFeatures.map(feature => ({
-                id: feature.id,
-                type: feature.type,
-                poiId: feature.poiId || null,
-                style: feature.style,
-                radius: feature.radius,
-                coordinates: feature.points.map(([latitude, longitude]) => ({
-                    x: Number(longitude.toFixed(2)),
-                    y: Number((fenceImageDimensions.height - latitude).toFixed(2))
-                }))
-            }))
-        };
-        downloadFile(JSON.stringify(imageExport, null, 2), 'image_geofences.json', 'application/json');
-        document.getElementById('fence-status').textContent = 'Image geofences exported with image-pixel coordinates.';
-        return;
-    }
-
-    const features = visibleFeatures.map(feature => {
-        let geometry;
-        if (feature.type === 'marker') {
-            const [latitude, longitude] = feature.points[0];
-            geometry = { type: 'Point', coordinates: [longitude, latitude] };
-        } else if (feature.type === 'circle') {
-            const [latitude, longitude] = feature.points[0];
-            const ring = [];
-            for (let index = 0; index <= 64; index++) {
-                const angle = (index / 64) * Math.PI * 2;
-                const angularDistance = feature.radius / 6371008.8;
-                const lat1 = latitude * Math.PI / 180;
-                const lon1 = longitude * Math.PI / 180;
-                const lat2 = Math.asin(Math.sin(lat1) * Math.cos(angularDistance) +
-                    Math.cos(lat1) * Math.sin(angularDistance) * Math.cos(angle));
-                const lon2 = lon1 + Math.atan2(
-                    Math.sin(angle) * Math.sin(angularDistance) * Math.cos(lat1),
-                    Math.cos(angularDistance) - Math.sin(lat1) * Math.sin(lat2)
-                );
-                const wrappedLongitude = ((lon2 * 180 / Math.PI + 540) % 360) - 180;
-                ring.push([wrappedLongitude, lat2 * 180 / Math.PI]);
-            }
-            geometry = { type: 'Polygon', coordinates: [ring] };
-        } else {
-            const points = feature.type === 'rectangle'
-                ? [[Math.min(feature.points[0][0], feature.points[1][0]), Math.min(feature.points[0][1], feature.points[1][1])],
-                    [Math.min(feature.points[0][0], feature.points[1][0]), Math.max(feature.points[0][1], feature.points[1][1])],
-                    [Math.max(feature.points[0][0], feature.points[1][0]), Math.max(feature.points[0][1], feature.points[1][1])],
-                    [Math.max(feature.points[0][0], feature.points[1][0]), Math.min(feature.points[0][1], feature.points[1][1])]]
-                : feature.points;
-            const coordinates = points.map(([latitude, longitude]) => [longitude, latitude]);
-            if ([
-                'rectangle', 'polygon', 'square', 'ellipse', 'triangle', 'regular-polygon'
-            ].includes(feature.type)) {
-                coordinates.push(coordinates[0].slice());
-                geometry = { type: 'Polygon', coordinates: [coordinates] };
-            } else {
-                geometry = { type: 'LineString', coordinates };
-            }
-        }
-        return {
-            type: 'Feature',
-            properties: { id: feature.id, shape: feature.type, poi_id: feature.poiId || null, radius_meters: feature.type === 'circle' ? feature.radius : null, style: feature.style },
-            geometry
-        };
-    });
-    downloadFile(JSON.stringify({ type: 'FeatureCollection', features }, null, 2), 'geofences.geojson', 'application/geo+json');
-    document.getElementById('fence-status').textContent = 'Geographic fences exported as GeoJSON.';
 }
 
 /* =========================================================================
